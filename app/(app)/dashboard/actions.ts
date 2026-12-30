@@ -7,7 +7,7 @@ import { getUserToday, isDay } from "@/app/utils/dates";
 import { getOccurrence, isDueOn } from "@/app/utils/occurrences";
 import { createClient } from "@/app/utils/supabase/server";
 import { requireUser } from "@/app/utils/supabase/user";
-import { findSameActivityOnDay, isWithinWorkoutSwapWindow } from "@/app/utils/workouts";
+import { findSameActivityOnDay, isWithinWorkoutSwapWindow, pickCoveringPlan } from "@/app/utils/workouts";
 import { getDayChanges, getDayConflict, getUserTimezone } from "./day-objectives";
 import { getGymDays } from "./gym-day";
 import { hasLoadErrors, parseLoad, validateLoad } from "@/app/utils/workout-loads";
@@ -396,12 +396,10 @@ async function getPlanCovering(supabase: Client, objectiveId: string, day: strin
     .select("id, started_on, ended_on, workouts ( id )")
     .eq("objective_id", objectiveId)
     .lte("started_on", day)
-    .or(`ended_on.is.null,ended_on.gte.${day}`)
-    .order("started_on", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .or(`ended_on.is.null,ended_on.gte.${day}`);
   if (error) throw error;
-  return data && { id: data.id, workoutIds: data.workouts.map((workout) => workout.id) };
+  const plan = pickCoveringPlan(data);
+  return plan && { id: plan.id, workoutIds: plan.workouts.map((workout) => workout.id) };
 }
 
 /**
