@@ -111,7 +111,31 @@ export function toCopySource(plan: PlanDetail): CopySource {
   };
 }
 
-/** RN-26: a workout with a session or a load version before today cannot be deleted. */
+/**
+ * One workout id per session actually done, i.e. with a check on the same day. Choosing a workout or
+ * unchecking leaves a session behind, which must not count as training.
+ */
+export async function getDoneSessionWorkoutIds(supabase: Client, workoutIds: string[]): Promise<string[]> {
+  if (workoutIds.length === 0) return [];
+  const sessions = await supabase
+    .from("activity_sessions")
+    .select("objective_id, day, workout_id")
+    .in("workout_id", workoutIds);
+  if (sessions.error) throw sessions.error;
+  if (sessions.data.length === 0) return [];
+  const checks = await supabase
+    .from("objective_checks")
+    .select("objective_id, day")
+    .in("objective_id", [...new Set(sessions.data.map((session) => session.objective_id))])
+    .in("day", [...new Set(sessions.data.map((session) => session.day))]);
+  if (checks.error) throw checks.error;
+  const checked = new Set(checks.data.map((check) => `${check.objective_id}:${check.day}`));
+  return sessions.data.flatMap((session) =>
+    session.workout_id && checked.has(`${session.objective_id}:${session.day}`) ? [session.workout_id] : [],
+  );
+}
+
+/** RN-26: a workout with a done session or a load version before today cannot be deleted. */
 export async function getWorkoutsWithHistory(
   supabase: Client,
   workoutIds: string[],
@@ -119,17 +143,16 @@ export async function getWorkoutsWithHistory(
 ): Promise<Set<string>> {
   if (workoutIds.length === 0) return new Set();
   const [sessions, loads] = await Promise.all([
-    supabase.from("activity_sessions").select("workout_id").in("workout_id", workoutIds),
+    getDoneSessionWorkoutIds(supabase, workoutIds),
     supabase
       .from("workout_exercise_loads")
       .select("effective_from, workout_exercises!inner ( workout_id )")
       .in("workout_exercises.workout_id", workoutIds)
       .lt("effective_from", today),
   ]);
-  if (sessions.error) throw sessions.error;
   if (loads.error) throw loads.error;
   return new Set([
-    ...sessions.data.flatMap((session) => (session.workout_id ? [session.workout_id] : [])),
+    ...sessions,
     ...loads.data.map((load) => load.workout_exercises.workout_id),
   ]);
 }

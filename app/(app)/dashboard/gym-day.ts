@@ -89,7 +89,12 @@ export async function getGymDays(
   const ids = objectives.map((objective) => objective.id);
   const [plans, sessions] = await Promise.all([
     getPlansCovering(supabase, ids, day, true),
-    supabase.from("activity_sessions").select("objective_id, workout_id").eq("day", day).in("objective_id", ids),
+    // A rescheduled occurrence also needs the choice made on the day it came from.
+    supabase
+      .from("activity_sessions")
+      .select("objective_id, day, workout_id")
+      .in("day", [day, ...objectives.flatMap((item) => (item.reschedule ? [item.reschedule.fromDay] : []))])
+      .in("objective_id", ids),
   ]);
   if (sessions.error) throw sessions.error;
   const planIds = [...plans.values()].map((plan) => plan.id);
@@ -101,7 +106,10 @@ export async function getGymDays(
   const result: Record<string, GymDay> = {};
   for (const objective of objectives) {
     const plan = plans.get(objective.id);
-    const session = sessions.data.find((item) => item.objective_id === objective.id);
+    const findSession = (sessionDay: string) =>
+      sessions.data.find((item) => item.objective_id === objective.id && item.day === sessionDay);
+    const session = findSession(day);
+    const originSession = objective.reschedule ? findSession(objective.reschedule.fromDay) : undefined;
     if (!plan) {
       result[objective.id] = {
         planId: null,
@@ -118,10 +126,13 @@ export async function getGymDays(
     const planSchedule = (schedule?.data ?? [])
       .filter((row) => row.plan_id === plan.id)
       .map((row) => ({ weekday: row.weekday, workoutId: row.workout_id }));
+    // A session pointing to another plan's workout (older plan) is ignored for this one.
+    const ofThisPlan = (workoutId: string | null | undefined) =>
+      workoutId && workoutIds.has(workoutId) ? workoutId : null;
     const workout = getWorkoutForDay(day, {
       schedule: planSchedule,
-      // A session pointing to another plan's workout (older plan) is ignored for this one.
-      sessionWorkoutId: session?.workout_id && workoutIds.has(session.workout_id) ? session.workout_id : null,
+      sessionWorkoutId: ofThisPlan(session?.workout_id),
+      originSessionWorkoutId: ofThisPlan(originSession?.workout_id),
       occurrence: objective,
     });
     const scheduled = getWorkoutForDay(day, { schedule: planSchedule, sessionWorkoutId: null, occurrence: objective });

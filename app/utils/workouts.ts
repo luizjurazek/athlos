@@ -18,19 +18,26 @@ export type DayWorkout = {
 
 /**
  * RN-28, the single rule for "which workout on this day": the explicit choice of the day
- * (activity_sessions.workout_id) → the schedule of the origin weekday when the occurrence was
- * rescheduled here → the schedule of the day's own weekday → none (Hoje asks).
+ * (activity_sessions.workout_id) → the choice made on the origin day, then its weekday schedule, when
+ * the occurrence was rescheduled here → the schedule of the day's own weekday → none (Hoje asks).
  */
 export function getWorkoutForDay(
   day: string,
   {
     schedule,
     sessionWorkoutId,
+    originSessionWorkoutId = null,
     occurrence,
-  }: { schedule: ScheduleRow[]; sessionWorkoutId: string | null; occurrence: Pick<Occurrence, "reschedule"> },
+  }: {
+    schedule: ScheduleRow[];
+    sessionWorkoutId: string | null;
+    originSessionWorkoutId?: string | null;
+    occurrence: Pick<Occurrence, "reschedule">;
+  },
 ): DayWorkout {
   if (sessionWorkoutId) return { workoutId: sessionWorkoutId, source: "chosen", weekday: null };
   if (occurrence.reschedule) {
+    if (originSessionWorkoutId) return { workoutId: originSessionWorkoutId, source: "chosen", weekday: null };
     const weekday = getWeekday(occurrence.reschedule.fromDay);
     const row = schedule.find((item) => item.weekday === weekday);
     if (row) return { workoutId: row.workoutId, source: "moved-schedule", weekday };

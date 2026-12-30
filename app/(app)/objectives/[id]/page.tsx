@@ -181,7 +181,7 @@ async function ObjectiveDetail({
     }
   }
 
-  // Task 18: gym objectives show the workout letter on session days and the loads of a picked day.
+  // Task 18: gym objectives show the workout letter on days done and the loads of a picked day.
   const isGym = objective.activity_type === "gym";
   const sessionsResult = isGym
     ? await supabase.from("activity_sessions").select("day, workouts ( label )").eq("objective_id", id)
@@ -189,7 +189,7 @@ async function ObjectiveDetail({
   if (sessionsResult?.error) throw sessionsResult.error;
   const letters = new Map(
     (sessionsResult?.data ?? []).flatMap((session) =>
-      session.workouts ? [[session.day, session.workouts.label] as const] : [],
+      session.workouts && checkedDays.has(session.day) ? [[session.day, session.workouts.label] as const] : [],
     ),
   );
   const selectedDay =
