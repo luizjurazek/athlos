@@ -10,7 +10,7 @@ import { requireUser } from "@/app/utils/supabase/user";
 import ui from "../../objectives/objectives.module.css";
 import { endPlan } from "../actions";
 import { getLoadOn, formatLoad } from "@/app/utils/workout-loads";
-import { getPlan, getPlanExercises, type PlanDetail } from "../data";
+import { getDoneSessionWorkoutIds, getPlan, getPlanExercises, type PlanDetail } from "../data";
 import { ExerciseImage } from "../exercise-image";
 import { PlanActionsPanel } from "../end-plan-panel";
 import { Chevron, PlanObjectivePill, WorkoutLetter } from "../workout-letter";
@@ -108,13 +108,10 @@ async function EndedPlanWorkouts({ plan, endedOn }: { plan: PlanDetail; endedOn:
   const workoutIds = plan.workouts.map((workout) => workout.id);
   const [exercises, sessions] = await Promise.all([
     getPlanExercises(supabase, workoutIds),
-    workoutIds.length > 0
-      ? supabase.from("activity_sessions").select("workout_id").in("workout_id", workoutIds)
-      : null,
+    getDoneSessionWorkoutIds(supabase, workoutIds),
   ]);
-  if (sessions?.error) throw sessions.error;
   const sessionCount = (workoutId: string) =>
-    sessions?.data.filter((session) => session.workout_id === workoutId).length ?? 0;
+    sessions.filter((id) => id === workoutId).length;
 
   return (
     <div className={styles.endedWorkouts}>

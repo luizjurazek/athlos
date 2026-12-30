@@ -8,6 +8,7 @@ description: Scripts do projeto, validação mínima, e como lidar com dev serve
 - `npm run dev` — `next dev` na porta 3000.
 - `npm run build` — build de produção; pega erros de prerender do Cache Components que o `tsc` não pega.
 - `npm run lint` — eslint.
+- `npm test` — regras puras de `app/utils` (`tests/`, `node:test`). Rode ao mexer nelas.
 - `npx tsc --noEmit` — type-check. Tipos de rota (`PageProps<"/rota">`) só existem depois de um `build`/`dev`.
 
 ## Validação

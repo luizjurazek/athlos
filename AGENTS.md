@@ -57,6 +57,7 @@
 npm run dev     # next dev (porta 3000) — verifique antes se já não está rodando
 npm run build   # valida tipos + prerender do Cache Components
 npm run lint    # eslint
+npm test        # testes das regras em tests/ (node:test)
 npx tsc --noEmit
 ```
 

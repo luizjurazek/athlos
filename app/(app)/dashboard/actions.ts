@@ -164,6 +164,14 @@ export async function rescheduleObjective(
     return { ok: false, error: "Não deu para mudar o dia. Tente de novo." };
   }
 
+  if (markDone && objective.activity_type === "gym") {
+    await getDayChanges(supabase, toDay, toDay, objectiveId)
+      .then((after) =>
+        ensureSession(supabase, objectiveId, toDay, getOccurrence(objective, toDay, after).reschedule),
+      )
+      .catch((sessionError: unknown) => console.error("Failed to record the session", sessionError));
+  }
+
   revalidate(objectiveId);
   return { ok: true };
 }
@@ -173,7 +181,7 @@ export async function undoReschedule(rescheduleId: string): Promise<RescheduleRe
   const supabase = createClient(await cookies());
   const { data: reschedule } = await supabase
     .from("objective_reschedules")
-    .select("objective_id, to_day")
+    .select("objective_id, from_day, to_day")
     .eq("id", rescheduleId)
     .maybeSingle();
   if (!reschedule) return { ok: false, error: "Essa mudança já foi desfeita. Atualize a página." };
@@ -187,6 +195,11 @@ export async function undoReschedule(rescheduleId: string): Promise<RescheduleRe
   if (count) {
     return { ok: false, error: "O novo dia já tem check. Desmarque antes de desfazer." };
   }
+
+  // RN-33: the origin day may have received another gym objective in the meantime.
+  const conflict = await findReturnConflict(reschedule.objective_id, reschedule.from_day).catch(() => undefined);
+  if (conflict === undefined) return { ok: false, error: "Não deu para desfazer. Tente de novo." };
+  if (conflict) return { ok: false, error: `Já tem ${conflict} (Academia) no dia de origem.` };
 
   const { error } = await supabase.from("objective_reschedules").delete().eq("id", rescheduleId);
   if (error) {
@@ -350,11 +363,29 @@ export async function undoObjectiveAddition(additionId: string): Promise<Additio
   if (countError) return { ok: false, error: "Não deu para desfazer. Tente de novo." };
   if (count) return { ok: false, error: "Esse dia já tem check. Desmarque antes de desfazer." };
 
+  if (addition.replaced_objective_id) {
+    const conflict = await findReturnConflict(
+      addition.replaced_objective_id,
+      addition.day,
+      addition.objective_id,
+    ).catch(() => undefined);
+    if (conflict === undefined) return { ok: false, error: "Não deu para desfazer. Tente de novo." };
+    if (conflict) return { ok: false, error: `Já tem ${conflict} (Academia) neste dia.` };
+  }
+
   const { error } = await supabase.from("objective_additions").delete().eq("id", additionId);
   if (error) {
     console.error("Failed to undo objective addition", error);
     return { ok: false, error: "Não deu para desfazer. Tente de novo." };
   }
+
+  // The day no longer has this occurrence, so the workout picked for it goes too.
+  const { error: sessionError } = await supabase
+    .from("activity_sessions")
+    .delete()
+    .eq("objective_id", addition.objective_id)
+    .eq("day", addition.day);
+  if (sessionError) console.error("Failed to delete the session", sessionError);
 
   revalidate(addition.objective_id);
   if (addition.replaced_objective_id) revalidatePath(`/objectives/${addition.replaced_objective_id}`);
@@ -387,6 +418,13 @@ async function findSameActivityConflict(
     createdDay: getUserToday(timezone, new Date(other.created_at)),
   }));
   return findSameActivityOnDay(objective, day, withCreated, changes, ignoreId)?.title ?? null;
+}
+
+/** RN-33 for undo actions: who would clash with the objective coming back to the day. */
+async function findReturnConflict(objectiveId: string, day: string, leavingId: string | null = null) {
+  const { supabase, timezone, objective } = await loadContext(objectiveId);
+  if (!objective || objective.archived_at) return null;
+  return findSameActivityConflict(supabase, timezone, objective, day, leavingId);
 }
 
 /** The plan linked to the objective that covers the day (the active one, or an older one for past days). */
