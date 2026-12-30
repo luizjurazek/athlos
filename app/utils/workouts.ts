@@ -49,6 +49,20 @@ export function isWithinWorkoutSwapWindow(day: string, today: string) {
   return day >= from && day <= to;
 }
 
+type PlanPeriod = { started_on: string; ended_on: string | null };
+
+/**
+ * The plan to show among an objective's plans covering one day: the latest start wins. A plan replaced
+ * on the very day it started keeps ended_on = started_on, so it still covers that day and must yield.
+ */
+export function pickCoveringPlan<T extends PlanPeriod>(plans: T[]): T | null {
+  const isOneDay = (plan: T) => plan.ended_on === plan.started_on;
+  const [first] = [...plans].sort(
+    (a, b) => Number(isOneDay(a)) - Number(isOneDay(b)) || b.started_on.localeCompare(a.started_on),
+  );
+  return first ?? null;
+}
+
 type ActivityObjective = {
   id: string;
   title: string;

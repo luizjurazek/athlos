@@ -1,7 +1,7 @@
 import { getLoadOn, toLoadVersion, type LoadVersion } from "@/app/utils/workout-loads";
 import type { Reschedule } from "@/app/utils/occurrences";
 import type { createClient } from "@/app/utils/supabase/server";
-import { getWorkoutForDay, type DayWorkout } from "@/app/utils/workouts";
+import { getWorkoutForDay, pickCoveringPlan, type DayWorkout } from "@/app/utils/workouts";
 
 type Client = ReturnType<typeof createClient>;
 
@@ -33,6 +33,7 @@ type PlanRow = {
   title: string;
   objective_id: string | null;
   started_on: string;
+  ended_on: string | null;
   workouts: {
     id: string;
     label: string;
@@ -58,18 +59,16 @@ async function getPlansCovering(supabase: Client, objectiveIds: string[], day: s
     : "";
   const { data, error } = await supabase
     .from("workout_plans")
-    .select(`id, title, objective_id, started_on, workouts ( id, label, description, position${exercises} )`)
+    .select(`id, title, objective_id, started_on, ended_on, workouts ( id, label, description, position${exercises} )`)
     .in("objective_id", objectiveIds)
     .lte("started_on", day)
     .or(`ended_on.is.null,ended_on.gte.${day}`)
     .returns<PlanRow[]>();
   if (error) throw error;
   const byObjective = new Map<string, PlanRow>();
-  for (const plan of data) {
-    const current = plan.objective_id ? byObjective.get(plan.objective_id) : undefined;
-    if (plan.objective_id && (!current || plan.started_on > current.started_on)) {
-      byObjective.set(plan.objective_id, plan);
-    }
+  for (const objectiveId of objectiveIds) {
+    const plan = pickCoveringPlan(data.filter((item) => item.objective_id === objectiveId));
+    if (plan) byObjective.set(objectiveId, plan);
   }
   return byObjective;
 }
