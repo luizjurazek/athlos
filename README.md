@@ -1,36 +1,42 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Athlos
 
-## Getting Started
+App pessoal de hábitos e metas: objetivos diários com check, metas de prazo maior alimentadas por eles e um
+módulo de academia (fichas, treinos e evolução de carga). Interface em pt-BR, desenhada primeiro para o celular.
 
-First, run the development server:
+## Stack
+
+Next.js 16 (App Router, Cache Components), React 19, TypeScript, Supabase (auth e Postgres com RLS) e CSS Modules.
+
+## Rodando localmente
+
+Precisa de Node 20+ e Docker (para o Supabase local).
 
 ```bash
+npm install
+npx supabase start
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+O app abre em http://localhost:3000. O `.env.development.local` precisa de `NEXT_PUBLIC_SUPABASE_URL` e
+`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` do Supabase local.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Validação
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm test          # regras de negócio (node:test)
+npx tsc --noEmit
+npm run lint
+npm run build
+```
 
-## Learn More
+## Banco e deploy
 
-To learn more about Next.js, take a look at the following resources:
+As migrations ficam em `supabase/migrations/` e são aplicadas à mão, antes de publicar o código que depende delas:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npx supabase db push --remote
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Convenções
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+As instruções do projeto estão em [`AGENTS.md`](AGENTS.md) e em `.claude/rules/`.
